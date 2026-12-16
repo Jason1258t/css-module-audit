@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Где используются CSS-классы — перед тем как переносить или вырезать стили.
 //
-//   node scripts/ui/classes.mjs btn primary            — определения и использования классов
-//   node scripts/ui/classes.mjs --css src/pages/TasksPage.css   — все классы файла: свой / общий / мёртвый
-//   node scripts/ui/classes.mjs --unused [--dir src/pages]      — классы без единого использования
-//   node scripts/ui/classes.mjs --dupes [--min 3] [--dir …]     — одинаковые наборы объявлений (кандидаты в shared/ui)
-//   node scripts/ui/classes.mjs --component src/pages/TasksPage.tsx — какие классы файл берёт и из каких CSS
-//   node scripts/ui/classes.mjs --check  — styles.x без класса в .module.css (код выхода 1); лишние классы модулей
+//   css-module-audit btn primary            — определения и использования классов
+//   css-module-audit --css src/pages/TasksPage.css   — все классы файла: свой / общий / мёртвый
+//   css-module-audit --unused [--dir src/pages]      — классы без единого использования
+//   css-module-audit --dupes [--min 3] [--dir …]     — одинаковые наборы объявлений (кандидаты в shared/ui)
+//   css-module-audit --component src/pages/TasksPage.tsx — какие классы файл берёт и из каких CSS
+//   css-module-audit --check  — styles.x без класса в .module.css (код выхода 1); лишние классы модулей
 //   --json — машинный вывод; --root src — корень исходников (по умолчанию src)
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,15 +18,30 @@ const opt = (name, def) => {
   const i = argv.indexOf(name);
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : def;
 };
-const VALUE_FLAGS = new Set(['--css', '--dir', '--min', '--root', '--component']);
+const VALUE_FLAGS = new Set(['--css', '--dir', '--min', '--root', '--component', '--locals-convention']);
 const positional = argv.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.has(argv[i - 1]));
 
+const HELP =
+  'css-module-audit [класс…] [--check | --unused | --dupes | --css файл | --component файл]\n  --root папка  --json  --locals-convention asIs|camelCaseOnly\nКод выхода --check: 1 при отсутствующем ключе CSS-модуля; неиспользуемые классы — предупреждение.';
+if (flag('--help') || flag('-h')) {
+  console.log(HELP);
+  process.exit(0);
+}
+if (flag('--version')) {
+  console.log('0.1.0');
+  process.exit(0);
+}
 const root = resolve(opt('--root', 'src'));
+const localsConvention = opt('--locals-convention', 'asIs');
+if (!['asIs', 'camelCaseOnly'].includes(localsConvention)) {
+  console.error('Неизвестный --locals-convention');
+  process.exit(2);
+}
 if (!existsSync(root)) {
   console.error(`Нет папки ${root}`);
   process.exit(1);
 }
-const index = buildIndex(root);
+const index = buildIndex(root, { localsConvention });
 const R = (p) => rel(process.cwd(), p);
 const json = flag('--json');
 const out = (data, text) => console.log(json ? JSON.stringify(data, null, 2) : text());
@@ -36,7 +51,9 @@ const STRONG = new Set(['class', 'selector', 'module']);
 /** Использования класса, относящиеся к определению: модульные — только к своему .module.css */
 function usesFor(name, def) {
   if (def?.module)
-    return (index.uses.get(moduleKey(name)) ?? []).filter((u) => u.kind === 'module' && u.module === def.file);
+    return (index.uses.get(moduleKey(name, localsConvention)) ?? []).filter(
+      (u) => u.kind === 'module' && u.module === def.file,
+    );
   const list = index.uses.get(name) ?? [];
   return list.filter((u) => u.kind !== 'module' && u.kind !== 'dynamic');
 }
@@ -315,12 +332,12 @@ else {
   console.log(
     [
       'Где используются CSS-классы (корень — src):',
-      '  node scripts/ui/classes.mjs <класс…>            определения и использования',
-      '  node scripts/ui/classes.mjs --css <файл.css>    классы файла: свой / общий / мёртвый',
-      '  node scripts/ui/classes.mjs --component <.tsx>  какие классы файл берёт и откуда',
-      '  node scripts/ui/classes.mjs --unused [--dir d]  классы без использований',
-      '  node scripts/ui/classes.mjs --dupes [--min 3]   одинаковые наборы объявлений',
-      '  node scripts/ui/classes.mjs --check             styles.x без класса в .module.css; лишние классы модулей',
+      '  css-module-audit <класс…>            определения и использования',
+      '  css-module-audit --css <файл.css>    классы файла: свой / общий / мёртвый',
+      '  css-module-audit --component <.tsx>  какие классы файл берёт и откуда',
+      '  css-module-audit --unused [--dir d]  классы без использований',
+      '  css-module-audit --dupes [--min 3]   одинаковые наборы объявлений',
+      '  css-module-audit --check             styles.x без класса в .module.css; лишние классы модулей',
       '  --json  --root <папка>',
     ].join('\n'),
   );

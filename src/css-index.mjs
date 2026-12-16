@@ -1,5 +1,5 @@
 // Индекс стилей проекта: какие классы определены в CSS и где их используют в TS/TSX.
-// Библиотека для scripts/ui/classes.mjs; корень исходников — параметр.
+// Библиотека CSS-аудитора; корень исходников — параметр.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, dirname, resolve } from 'node:path';
 import ts from 'typescript';
@@ -317,7 +317,8 @@ function classContext(node) {
 }
 
 /** Полный индекс: определения и использования по имени класса */
-export function buildIndex(root) {
+export function buildIndex(root, { localsConvention = 'asIs' } = {}) {
+  if (!['asIs', 'camelCaseOnly'].includes(localsConvention)) throw new Error('Неизвестный localsConvention');
   const css = loadCss(root);
   const { usages, imports, files } = loadUsages(root);
   const defs = new Map(); // класс → [{ file, line, selector, at, module }]
@@ -347,14 +348,16 @@ export function buildIndex(root) {
       if (!importers.has(c)) importers.set(c, []);
       importers.get(c).push(code);
     }
-  return { root, css, defs, uses, dynamic, importers, files };
+  return { root, css, defs, uses, dynamic, importers, files, localsConvention };
 }
 
-/** Ключ класса в объекте CSS-модуля: vite css.modules.localsConvention = 'camelCaseOnly' */
-export const moduleKey = (name) =>
-  name
-    .replace(/[-_]+([a-zA-Z0-9])/g, (_, c) => c.toUpperCase())
-    .replace(/([0-9])([a-z])/g, (_, n, c) => n + c.toUpperCase());
+/** Ключ класса в объекте CSS-модуля: исходное имя либо преобразование camelCaseOnly. */
+export const moduleKey = (name, convention = 'camelCaseOnly') =>
+  convention === 'asIs'
+    ? name
+    : name
+        .replace(/[-_]+([a-zA-Z0-9])/g, (_, c) => c.toUpperCase())
+        .replace(/([0-9])([a-z])/g, (_, n, c) => n + c.toUpperCase());
 
 /**
  * Проверка CSS-модулей: styles.x, которого нет в .module.css (опечатка → пустой класс без ошибки),
@@ -363,7 +366,11 @@ export const moduleKey = (name) =>
 export function checkModules(index) {
   const keys = new Map(); // путь модуля → Set ключей
   for (const { file, module, rules } of index.css)
-    if (module) keys.set(file, new Set(rules.flatMap((r) => r.classes).map(moduleKey)));
+    if (module)
+      keys.set(
+        file,
+        new Set(rules.flatMap((r) => r.classes).map((name) => moduleKey(name, index.localsConvention ?? 'asIs'))),
+      );
   const used = new Map();
   const missing = [];
   for (const list of index.uses.values())

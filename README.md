@@ -1,19 +1,44 @@
 # css-module-audit
 
-Аудит CSS Modules: отсутствующие и неиспользуемые классы, связи с компонентами и JSON-вывод.
+Аудит CSS/CSS Modules в JavaScript и TypeScript проектах. Находит ссылки на отсутствующие классы, неиспользуемые классы, повторяющиеся наборы объявлений и связи между компонентами и стилями. Разбор кода — через TypeScript AST. Node.js 22 или новее.
 
-Имя npm-пакета: `css-module-audit`.
+## Командная строка
 
-## Подготовка первого выпуска
+```sh
+npm install --save-dev css-module-audit
+npx css-module-audit --root src --check
+npx css-module-audit --root src --unused --json
+npx css-module-audit --root src --dupes --min 3
+npx css-module-audit --root src --component src/App.tsx
+npx css-module-audit --help
+```
 
-Репозиторий содержит исходные метаданные пакета. Реализация переносится отдельным этапом; пакет пока не опубликован в npm. Флаг `private: true` предотвращает случайную публикацию незавершённого пакета.
+По умолчанию имена CSS Modules сохраняются (`asIs`). Для проектов с преобразованием ключей:
 
-- [Подготовка реализации #884](https://tfc-plans-fd2c.web.app/dev?task=884).
-- [Первая публикация #885](https://tfc-plans-fd2c.web.app/dev?task=885).
-- [Интеграция потребителей #886](https://tfc-plans-fd2c.web.app/dev?task=886).
+```sh
+npx css-module-audit --root src --locals-convention camelCaseOnly --check
+```
 
-Перед первым выпуском нужны автономная сборка, корректные `exports`/`files`, проверки поведения, проверка содержимого `npm pack` и снятие флага `private`. Интеграция потребителей выполняется после публикации проверенной версии.
+`--check` возвращает код 1 при использовании отсутствующего ключа. Неиспользуемые классы выводятся как предупреждение и сами по себе не делают код выхода ненулевым. Остальные команды — исследование, а не строгая проверка.
 
-## Лицензия
+## API
 
-Наш код распространяется по [MIT](LICENSE). При переносе стороннего кода сохраняются его исходные лицензии и уведомления; их совместимость проверяется до публикации. Ресурсы Minecraft и модов в пакет не включаются.
+```js
+import { resolve } from 'node:path';
+import { buildIndex, checkModules } from 'css-module-audit';
+const index = buildIndex(resolve('src'), { localsConvention: 'asIs' });
+const { missing, unused } = checkModules(index);
+console.log({ missing, unused });
+```
+
+Также экспортируются loadCss, loadUsages, parseCss, selectorClasses и другие функции индексации. Файлы не изменяются. В JSON/API используются исходные имена и пути; локализация интерфейса — русский язык.
+
+## Границы анализа
+
+Поддержаны относительные CSS-импорты и `@/` относительно переданного корня. Другие aliases и правила разрешения bundler package exports приняты вне области первой версии: инструмент не подменяет сборщик. CSS/SCSS разбирается компактным собственным анализатором; вычисление Sass mixins/переменных и произвольная генерация классов не выполняются. Динамические имена учитываются эвристически, поэтому результат удаления стилей требует просмотра. Поддержаны соглашения ключей asIs и camelCaseOnly.
+
+## Разработка
+
+`npm ci`, `npm run check`, `npm pack --dry-run`. Сборка не требуется: пакет содержит ESM-модули. TypeScript — runtime-зависимость для разбора TS/TSX; глобальная установка не нужна.
+
+[Происхождение кода](SOURCE.md). Собственный код — [MIT](LICENSE).
